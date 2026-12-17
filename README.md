@@ -1,5 +1,15 @@
 # Actividad 1. Diagnóstico integral y riesgos organizacionales
 
+## Integrantes del equipo
+
+| N° | Nombre completo                      | Correo institucional  | Aporte |
+|----|--------------------------------------|-----------------------|--------|
+| 1  | Imanol Ponce de León                 | 76221830@mail.isil.pe |  100%  |
+| 2  | Jose Manuel Aponte Tanta             | 75619512@mail.isil.pe |  100%  |
+| 3  | Andrés Francisco Pimentel Saldaña    | 73213777@mail.isil.pe |  100%    |
+| 4  | Jhonn Paul Ccasani Enciso            | 44061898@mail.isil.pe |  0%    |
+| 5  | Matias Manuel Solano Pinto           | 74363124@mail.isil.com |  100%    |
+
 ## 1. Diagnóstico del caso organizacional
 La organización **NovaMarket S.A.C.** administra sus operaciones comerciales —registro de clientes, gestión de catálogo de productos, emisión de pedidos y control de inventario— mediante una base de datos transaccional en **Microsoft SQL Server** denominada `BD_NovaMarket`. 
 
@@ -86,3 +96,79 @@ Siguiendo la dinámica de trabajo en SQL Server Management Studio (SSMS) vista e
 * **Evidencia de ejecución:** captura de SSMS mostrando el proceso completado sin errores (en el asistente o en la pestaña *Messages* al ejecutar la copia).
 * **Evidencia del archivo generado:** captura de la carpeta de destino donde se visualice el archivo de respaldo creado con su fecha, hora y tamaño.
 * **Evidencia de validación:** captura comprobando que el respaldo es válido y que las tablas principales de `BD_NovaMarket` mantienen su integridad y conteo de registros tras la operación.
+
+
+
+
+
+### Actividad 4: 
+**Responsable:** Matias Manuel Solano Pino
+
+Para demostrar que la estrategia de respaldo funciona de manera real y reproducible, se ejecutó un ciclo completo de contingencia controlada sobre la base de datos **`EmpresaComercialDB`** (configurada en modo de recuperación `FULL`):
+
+#### 1. Preparación y estado inicial
+* Se creó la base de datos `EmpresaComercialDB` con las tablas `dbo.Clientes`, `dbo.Productos` y `dbo.Operaciones`, cargando **5 registros de prueba** en cada tabla.
+* Se generó un respaldo completo inicial en `C:\Backups\EmpresaComercialDB_FULL.bak`:
+  ```sql
+  BACKUP DATABASE EmpresaComercialDB
+  TO DISK = 'C:\Backups\EmpresaComercialDB_FULL.bak'
+  WITH INIT, NAME = 'Respaldo FULL Inicial';
+  ```
+* Se ejecutaron consultas de validación para documentar los conteos antes del incidente (`5` registros por tabla) y registrar la fecha/hora exacta previa al error:
+  ```sql
+  SELECT 'Clientes' AS Tabla, COUNT(*) AS TotalRegistros FROM dbo.Clientes
+  UNION ALL
+  SELECT 'Productos', COUNT(*) FROM dbo.Productos
+  UNION ALL
+  SELECT 'Operaciones', COUNT(*) FROM dbo.Operaciones;
+
+  SELECT GETDATE() AS HoraAntesDelIncidente;
+  ```
+
+#### 2. Simulación del incidente controlado
+* Se simuló un error operativo frecuente ejecutando un borrado accidental sin cláusula `WHERE` y se verificó la pérdida de datos (`0` filas en `dbo.Operaciones`):
+  ```sql
+  DELETE FROM dbo.Operaciones;
+
+  SELECT 'Operaciones' AS Tabla, COUNT(*) AS TotalRegistros FROM dbo.Operaciones;
+  ```
+
+#### 3. Procedimiento de restauración
+Desde la base `master`, se ejecutaron los siguientes pasos para cerrar conexiones activas, restaurar los datos desde el respaldo `FULL` y devolver la base a modo multiusuario:
+```sql
+USE master;
+GO
+
+ALTER DATABASE EmpresaComercialDB SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+GO
+
+RESTORE DATABASE EmpresaComercialDB
+FROM DISK = 'C:\Backups\EmpresaComercialDB_FULL.bak'
+WITH RECOVERY, REPLACE;
+GO
+
+ALTER DATABASE EmpresaComercialDB SET MULTI_USER;
+GO
+```
+
+#### 4. Verificación final
+* Se validó la integridad física y lógica de la base de datos con `DBCC CHECKDB` y se repitieron las consultas de conteo, comprobando que `dbo.Operaciones` recuperó sus **5 registros** exactamente como estaban antes del incidente:
+  ```sql
+  USE EmpresaComercialDB;
+  GO
+
+  DBCC CHECKDB ('EmpresaComercialDB') WITH NO_INFOMSGS;
+
+  SELECT 'Clientes' AS Tabla, COUNT(*) AS TotalRegistros FROM dbo.Clientes
+  UNION ALL
+  SELECT 'Productos', COUNT(*) FROM dbo.Productos
+  UNION ALL
+  SELECT 'Operaciones', COUNT(*) FROM dbo.Operaciones;
+  ```
+
+#### Evidencias de la Actividad 4
+* `<img width="1483" height="908" alt="image" src="https://github.com/user-attachments/assets/d11fddac-d38a-4f0f-b33a-25822da50af3" />` — Conteos iniciales y fecha/hora antes del error.
+* `<img width="1490" height="906" alt="image" src="https://github.com/user-attachments/assets/1aa34555-d328-4567-9720-ff6d03d4451f" />` — Ejecución de `DELETE` sin `WHERE` y pérdida de datos.
+* `<img width="1487" height="907" alt="image" src="https://github.com/user-attachments/assets/4007d94b-0c4c-4569-81a6-75f495c6a730" />` — Mensajes de `RESTORE DATABASE` exitoso en SSMS.
+* `<img width="1486" height="907" alt="image" src="https://github.com/user-attachments/assets/17dcfea1-847f-4b99-86c2-91154a616ffc" />` — Resultado de `DBCC CHECKDB` y conteos recuperados.
+
